@@ -46,7 +46,7 @@ Mọi response đều trả lại `X-Request-Id`.
 
 | Service | API |
 |---|---|
-| Catalog | C1 `POST /internal/catalog/quote`; C2/C3/C4 `/internal/stock/reservations`; C5 `GET /internal/ai/products`. |
+| Catalog | Public: `GET /api/products`, `GET /api/products/{id}`, `GET /api/categories`, `GET /api/categories/{id}`; Admin (`X-Admin-Key`): `POST/PUT/DELETE /api/admin/products`, `PATCH /api/admin/products/{id}/stock`, `POST/PUT/DELETE /api/admin/categories`; Internal (`X-Internal-Key`): C1 `POST /internal/catalog/quote`, C2/C3/C4 `/internal/stock/reservations`, C5 `GET /internal/ai/products`. |
 | Order | `POST /api/orders`; `GET /api/orders/{id}`; `POST /api/orders/{id}/pay`; `POST /api/orders/{id}/cancel`. |
 | Payment | `POST /internal/payments`; `GET /internal/payments/{orderId}`; `POST /internal/payments/{orderId}/refund`. |
 | Shipping | `POST /internal/shipments`; `GET /internal/shipments/{orderId}`; `POST /internal/shipments/{orderId}/cancel`. |
@@ -58,21 +58,75 @@ Chúng không gọi cổng thanh toán, hãng vận chuyển hoặc SMTP thật.
 
 ## Chạy bằng Docker Compose
 
+### 1. Yêu cầu môi trường
+
+- Java JDK 21 (ví dụ Eclipse Temurin 21).
+- Docker Desktop (hỗ trợ `docker compose` v2).
+- Apache Maven 3.9+ *(tùy chọn — có thể dùng trực tiếp Maven Wrapper trong `catalog-service` và `ai-rag-service` nếu chưa cài `mvn` toàn cục)*.
+
+### 2. Tạo file biến môi trường `.env`
+
 ```powershell
 Copy-Item .env.example .env
 # Điền password database, INTERNAL_API_KEY, ADMIN_API_KEY và GEMINI_API_KEY.
-docker compose up -d --build
-docker compose ps
 ```
 
-Kiểm tra health tại `http://localhost:8081/q/health` đến `http://localhost:8086/q/health`.
-Compose tự build image từ thư mục service, vì vậy cần package các module trước:
+### 3. Biên dịch (package) đủ cả 6 service
+
+Compose build image từ `target/quarkus-app/` của từng service, vì vậy cần package đủ 6 module trước:
 
 ```powershell
-.\catalog-service\mvnw.cmd -f .\order-service\pom.xml -DskipTests package
-.\catalog-service\mvnw.cmd -f .\payment-service\pom.xml -DskipTests package
-.\catalog-service\mvnw.cmd -f .\shipping-service\pom.xml -DskipTests package
-.\catalog-service\mvnw.cmd -f .\notification-service\pom.xml -DskipTests package
+.\catalog-service\mvnw.cmd -f catalog-service\pom.xml clean package -DskipTests
+.\catalog-service\mvnw.cmd -f order-service\pom.xml clean package -DskipTests
+.\catalog-service\mvnw.cmd -f payment-service\pom.xml clean package -DskipTests
+.\catalog-service\mvnw.cmd -f shipping-service\pom.xml clean package -DskipTests
+.\catalog-service\mvnw.cmd -f notification-service\pom.xml clean package -DskipTests
+.\ai-rag-service\mvnw.cmd -f ai-rag-service\pom.xml clean package -DskipTests
 ```
 
-Maven Wrapper có sẵn tại `catalog-service` và dùng chung phiên bản Quarkus cho các module mới.
+Maven Wrapper có sẵn tại `catalog-service` (dùng chung cho 5 service thương mại) và `ai-rag-service`. Nếu máy đã cài Maven toàn cục, có thể thay bằng `mvn -f <service>\pom.xml clean package -DskipTests`.
+
+### 4. Khởi chạy Docker Compose
+
+Nếu BuildKit trên Windows gặp lỗi chứng chỉ TLS (`x509`) khi tải ảnh nền `eclipse-temurin:21-jre`, hãy kéo ảnh trước:
+
+```powershell
+docker pull eclipse-temurin:21-jre
+```
+
+Sau đó build và khởi chạy toàn bộ 6 service cùng 6 PostgreSQL database:
+
+```powershell
+docker compose -f compose.yaml up --build -d
+docker compose -f compose.yaml ps
+```
+
+### 5. Kiểm tra Health Check và Swagger UI
+
+- Health check của cả 6 service: `http://localhost:8081/q/health` đến `http://localhost:8086/q/health` (đều trả về `UP`).
+- Swagger UI: `http://localhost:8081/q/swagger-ui/` (`catalog-service`) và `http://localhost:8083/q/swagger-ui/` (`ai-rag-service`).
+
+### 6. Chạy Unit Test và E2E
+
+```powershell
+# Unit test ai-rag-service (23 test)
+.\ai-rag-service\mvnw.cmd -f ai-rag-service\pom.xml test
+
+# Unit/Integration test catalog-service (9 test, cần catalog-db đang chạy và nạp biến từ .env)
+Get-Content .env | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process') } }
+.\catalog-service\mvnw.cmd -f catalog-service\pom.xml test
+```
+
+Chạy kịch bản E2E trên Git Bash / WSL (cần `curl` và `jq`):
+
+```bash
+set -a; source .env; set +a
+bash scripts/e2e/commerce-flow.sh
+bash scripts/e2e/catalog-ai-contract.sh
+```
+
+### 7. Dừng hệ thống
+
+```powershell
+docker compose -f compose.yaml down
+```
