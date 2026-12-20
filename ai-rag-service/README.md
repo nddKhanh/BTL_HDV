@@ -11,7 +11,7 @@
 
 - Windows 10/11 PowerShell, Java **21** (Temurin/Oracle JDK 21), Docker Desktop (khi chạy container/compose).
 - Maven Wrapper đã tích hợp sẵn trong repo (`mvnw` / `mvnw.cmd`), **không cần cài đặt Maven toàn cục**.
-- Gemini API key có quyền truy cập model chat (mặc định `gemini-2.5-flash`) và model embedding (`text-embedding-004`, 768 chiều).
+- Gemini API key có quyền truy cập model chat (mặc định `gemini-3.5-flash-lite`) và model embedding (`gemini-embedding-001`, 768 chiều).
 - Catalog C5 tại `http://localhost:8081` hoặc stub có sẵn tại `demo/mock_catalog.py`.
 - Database riêng `knowledge_db` chạy ở cổng host `5435`; AI service chạy ở cổng `8083`.
 

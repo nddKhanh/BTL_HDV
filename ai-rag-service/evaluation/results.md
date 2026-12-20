@@ -6,14 +6,14 @@ Tài liệu này ghi nhận phương pháp, quy trình và kết quả đánh gi
 
 ## 1. Phương pháp & Công cụ đánh giá
 
-- **Bộ câu hỏi chuẩn:** 20 câu hỏi được định nghĩa tại [questions.md](file:///D:/University/5/HDV/BTL/ai-rag-service/evaluation/questions.md), bao gồm:
+- **Bộ câu hỏi chuẩn:** 20 câu hỏi được định nghĩa tại [questions.md](questions.md), bao gồm:
   - **8 câu FAQ / chính sách:** Đánh giá khả năng tìm kiếm và trả lời theo chính sách cửa hàng.
   - **7 câu sản phẩm:** Đánh giá khả năng truy xuất thông tin từ feed sản phẩm Catalog C5 (`Áo thun basic`, `Balo laptop`).
   - **5 câu ngoài phạm vi / từ chối:** Đánh giá cơ chế guardrail chống hallucination (hỏi giá realtime, tồn kho realtime, mật khẩu quản trị, mặt hàng không bán, tra cứu đơn hàng).
-- **Công cụ chạy tự động:** [evaluate.py](file:///D:/University/5/HDV/BTL/ai-rag-service/evaluation/evaluate.py) hoặc `run-eval.ps1`.
+- **Công cụ chạy tự động:** [evaluate.py](evaluate.py) hoặc `run-eval.ps1`.
 - **Cấu hình mô hình:**
-  - Embedding: `text-embedding-004` (768 dimensions).
-  - Chat: `gemini-2.5-flash` (hoặc model Gemini tương đương được cấu hình).
+  - Embedding: `gemini-embedding-001` (768 dimensions).
+  - Chat: `gemini-3.5-flash-lite` (hoặc model Gemini tương đương được cấu hình).
   - Ngưỡng tương đồng tối thiểu: `RAG_MIN_SCORE = 0.65`.
   - Top-k matches: `k = 4`.
 

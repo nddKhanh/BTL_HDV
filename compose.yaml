@@ -77,9 +77,37 @@ services:
       interval: 5s
       retries: 15
 
+  rabbitmq:
+    image: rabbitmq:4-management
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: retail
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    ports: ["127.0.0.1:5672:5672", "127.0.0.1:15672:15672"]
+    volumes: ["rabbitmq-data:/var/lib/rabbitmq"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 15
+
+  api-gateway:
+    build: ./api-gateway
+    ports: ["8080:8080"]
+    environment:
+      PORT: "8080"
+      CATALOG_BASE_URL: http://catalog-service:8080
+      ORDER_BASE_URL: http://order-service:8080
+      AI_BASE_URL: http://ai-rag-service:8080
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-120}
+    depends_on:
+      catalog-service: {condition: service_started}
+      order-service: {condition: service_started}
+      ai-rag-service: {condition: service_started}
+
   catalog-service:
     build: ./catalog-service
-    ports: ["8081:8080"]
+    ports: ["127.0.0.1:8081:8080"]
     environment:
       PORT: "8080"
       CATALOG_DB_USER: catalog
@@ -92,7 +120,7 @@ services:
 
   order-service:
     build: ./order-service
-    ports: ["8082:8080"]
+    ports: ["127.0.0.1:8082:8080"]
     environment:
       PORT: "8080"
       ORDER_DB_USER: orders
@@ -101,18 +129,19 @@ services:
       CATALOG_BASE_URL: http://catalog-service:8080
       PAYMENT_BASE_URL: http://payment-service:8080
       SHIPPING_BASE_URL: http://shipping-service:8080
-      NOTIFICATION_BASE_URL: http://notification-service:8080
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
     depends_on:
       order-db: {condition: service_healthy}
       catalog-service: {condition: service_started}
       payment-service: {condition: service_started}
       shipping-service: {condition: service_started}
-      notification-service: {condition: service_started}
+      rabbitmq: {condition: service_healthy}
 
   payment-service:
     build: ./payment-service
-    ports: ["8084:8080"]
+    ports: ["127.0.0.1:8084:8080"]
     environment:
       PORT: "8080"
       PAYMENT_DB_USER: payments
@@ -124,7 +153,7 @@ services:
 
   shipping-service:
     build: ./shipping-service
-    ports: ["8085:8080"]
+    ports: ["127.0.0.1:8085:8080"]
     environment:
       PORT: "8080"
       SHIPPING_DB_USER: shipping
@@ -136,19 +165,22 @@ services:
 
   notification-service:
     build: ./notification-service
-    ports: ["8086:8080"]
+    ports: ["127.0.0.1:8086:8080"]
     environment:
       PORT: "8080"
       NOTIFICATION_DB_USER: notifications
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD}
       NOTIFICATION_JDBC_URL: jdbc:postgresql://notification-db:5432/notification_db
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
     depends_on:
+      rabbitmq: {condition: service_healthy}
       notification-db: {condition: service_healthy}
 
   ai-rag-service:
     build: ./ai-rag-service
-    ports: ["8083:8080"]
+    ports: ["127.0.0.1:8083:8080"]
     environment:
       PORT: "8080"
       AI_DB_USER: knowledge
@@ -158,8 +190,8 @@ services:
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
       ADMIN_API_KEY: ${ADMIN_API_KEY}
       GEMINI_API_KEY: ${GEMINI_API_KEY}
-      GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-gemini-2.5-flash}
-      GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-text-embedding-004}
+      GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-gemini-embedding-001}
     depends_on:
       ai-db: {condition: service_healthy}
       catalog-service: {condition: service_started}
@@ -171,3 +203,4 @@ volumes:
   payment-data:
   shipping-data:
   notification-data:
+  rabbitmq-data:

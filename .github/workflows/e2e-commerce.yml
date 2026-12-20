@@ -2,9 +2,9 @@ name: Commerce E2E
 
 on:
   push:
-    paths: ['catalog-service/**', 'order-service/**', 'payment-service/**', 'shipping-service/**', 'notification-service/**', 'compose.yaml', 'scripts/e2e/commerce-flow.sh', '.github/workflows/e2e-commerce.yml']
+    paths: ['api-gateway/**', 'catalog-service/**', 'order-service/**', 'payment-service/**', 'shipping-service/**', 'notification-service/**', 'compose.yaml', 'scripts/e2e/commerce-flow.sh', '.github/workflows/e2e-commerce.yml']
   pull_request:
-    paths: ['catalog-service/**', 'order-service/**', 'payment-service/**', 'shipping-service/**', 'notification-service/**', 'compose.yaml', 'scripts/e2e/commerce-flow.sh', '.github/workflows/e2e-commerce.yml']
+    paths: ['api-gateway/**', 'catalog-service/**', 'order-service/**', 'payment-service/**', 'shipping-service/**', 'notification-service/**', 'compose.yaml', 'scripts/e2e/commerce-flow.sh', '.github/workflows/e2e-commerce.yml']
 
 jobs:
   commerce-flow:
@@ -16,6 +16,7 @@ jobs:
       PAYMENT_DB_PASSWORD: ci_payment_pass
       SHIPPING_DB_PASSWORD: ci_shipping_pass
       NOTIFICATION_DB_PASSWORD: ci_notification_pass
+      RABBITMQ_PASSWORD: ci_rabbitmq_pass
       INTERNAL_API_KEY: ci_internal_key_2026
       ADMIN_API_KEY: ci_admin_key_2026
       GEMINI_API_KEY: ci_not_used
@@ -28,7 +29,7 @@ jobs:
           cache: maven
       - name: Package services
         run: |
-          for service in catalog-service order-service ai-rag-service payment-service shipping-service notification-service; do
+          for service in api-gateway catalog-service order-service ai-rag-service payment-service shipping-service notification-service; do
             ./catalog-service/mvnw -B -f "$service/pom.xml" -DskipTests package
           done
       - name: Start isolated stack

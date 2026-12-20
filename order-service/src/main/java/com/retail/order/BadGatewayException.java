@@ -3,7 +3,10 @@ package com.retail.order;
 import jakarta.ws.rs.ServiceUnavailableException;
 
 class BadGatewayException extends ServiceUnavailableException {
-    BadGatewayException(String message) {
+    final int upstreamStatus;
+
+    BadGatewayException(String message, int upstreamStatus) {
         super(message);
+        this.upstreamStatus = upstreamStatus;
     }
 }
