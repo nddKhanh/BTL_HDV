@@ -12,6 +12,7 @@ jobs:
     env:
       CATALOG_DB_PASSWORD: ci_catalog_pass
       AI_DB_PASSWORD: ci_ai_pass
+      RABBITMQ_PASSWORD: ci_not_used
       INTERNAL_API_KEY: ci_internal_key_2026
       ADMIN_API_KEY: ci_admin_key_2026
       GEMINI_API_KEY: ci_not_used

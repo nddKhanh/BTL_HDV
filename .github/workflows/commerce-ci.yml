@@ -3,6 +3,7 @@ name: Commerce services CI
 on:
   push:
     paths:
+      - 'api-gateway/**'
       - 'order-service/**'
       - 'payment-service/**'
       - 'shipping-service/**'
@@ -10,6 +11,7 @@ on:
       - '.github/workflows/commerce-ci.yml'
   pull_request:
     paths:
+      - 'api-gateway/**'
       - 'order-service/**'
       - 'payment-service/**'
       - 'shipping-service/**'
@@ -22,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [order-service, payment-service, shipping-service, notification-service]
+        service: [api-gateway, order-service, payment-service, shipping-service, notification-service]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

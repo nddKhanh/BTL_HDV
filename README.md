@@ -1,12 +1,13 @@
 # Hệ thống thương mại điện tử bán lẻ Microservices
 
-Hệ thống gồm sáu microservice Quarkus Java 21 với database PostgreSQL tách biệt.
-Mỗi service sở hữu dữ liệu của mình và chỉ giao tiếp qua REST API.
+Hệ thống gồm một API Gateway và sáu microservice Quarkus Java 21 với database PostgreSQL tách biệt.
+Mỗi service sở hữu dữ liệu của mình, giao tiếp đồng bộ qua REST và bất đồng bộ qua RabbitMQ.
 
 ## Kiến trúc
 
 | Service | Cổng | Database | Trách nhiệm |
 |---|---:|---|---|
+| `api-gateway` | 8080 | không có | Điểm vào duy nhất: định tuyến, giới hạn tần suất, circuit breaker, `X-Request-Id`. |
 | `catalog-service` | 8081 | `catalog_db` / 5433 | Danh mục, sản phẩm, giá và tồn kho. |
 | `order-service` | 8082 | `order_db` / 5434 | Guest checkout và điều phối vòng đời đơn hàng. |
 | `ai-rag-service` | 8083 | `knowledge_db` / 5435 | Hỏi đáp RAG từ FAQ và feed sản phẩm. |
@@ -19,13 +20,15 @@ Nó sở hữu sản phẩm, giá và tồn kho nên không có một `product-s
 
 ```mermaid
 flowchart LR
-    Client --> Catalog
-    Client --> Order
-    Client --> RAG
+    Client --> Gateway
+    Gateway --> Catalog
+    Gateway --> Order
+    Gateway --> RAG
     Order -->|C1, C2, C4| Catalog
     Order -->|thanh toán| Payment
     Order -->|tạo shipment| Shipping
-    Order -->|sự kiện| Notification
+    Order -.->|outbox, sự kiện| RabbitMQ
+    RabbitMQ -.-> Notification
     RAG -->|C5| Catalog
 ```
 
@@ -34,9 +37,13 @@ flowchart LR
 1. `POST /api/orders` gửi email, địa chỉ giao hàng và các dòng hàng.
 2. Order lấy báo giá C1, lưu snapshot giá, gọi C2 giữ kho và chuyển đơn sang `CONFIRMED`.
 3. `POST /api/orders/{id}/pay` với `X-Checkout-Key` tạo payment idempotent.
-4. Payment được ủy quyền thì Order chuyển đơn sang `PAID`, tạo shipment và ghi notification.
+4. Payment được ủy quyền thì Order chuyển đơn sang `PAID`, tạo shipment.
 5. `POST /api/orders/{id}/cancel` hoàn kho C4.
-   Nếu đơn đã thanh toán, Order chỉ hủy khi shipment còn `CREATED`, sau đó hoàn tiền.
+   Nếu đã có shipment hoặc payment, Order chỉ hủy khi shipment còn `CREATED`, sau đó hoàn tiền.
+6. Mỗi lần đổi trạng thái, Order ghi sự kiện vào bảng outbox cùng giao dịch; sự kiện được gửi qua RabbitMQ và Notification lưu thành thông báo.
+
+Client chỉ gọi qua `http://localhost:8080`.
+Gateway không mở đường dẫn `/internal/**`; cổng 8081–8086 chỉ mở ở `127.0.0.1` để kiểm tra.
 
 Các service nội bộ dùng `X-Internal-Key`.
 Mọi response đều trả lại `X-Request-Id`.
@@ -68,12 +75,12 @@ Chúng không gọi cổng thanh toán, hãng vận chuyển hoặc SMTP thật.
 
 ```powershell
 Copy-Item .env.example .env
-# Điền password database, INTERNAL_API_KEY, ADMIN_API_KEY và GEMINI_API_KEY.
+# Điền password database, RABBITMQ_PASSWORD, INTERNAL_API_KEY, ADMIN_API_KEY và GEMINI_API_KEY.
 ```
 
-### 3. Biên dịch (package) đủ cả 6 service
+### 3. Biên dịch (package) đủ cả 7 module
 
-Compose build image từ `target/quarkus-app/` của từng service, vì vậy cần package đủ 6 module trước:
+Compose build image từ `target/quarkus-app/` của từng service, vì vậy cần package đủ 7 module trước:
 
 ```powershell
 .\catalog-service\mvnw.cmd -f catalog-service\pom.xml clean package -DskipTests
@@ -82,9 +89,10 @@ Compose build image từ `target/quarkus-app/` của từng service, vì vậy c
 .\catalog-service\mvnw.cmd -f shipping-service\pom.xml clean package -DskipTests
 .\catalog-service\mvnw.cmd -f notification-service\pom.xml clean package -DskipTests
 .\ai-rag-service\mvnw.cmd -f ai-rag-service\pom.xml clean package -DskipTests
+.\catalog-service\mvnw.cmd -f api-gateway\pom.xml clean package -DskipTests
 ```
 
-Maven Wrapper có sẵn tại `catalog-service` (dùng chung cho 5 service thương mại) và `ai-rag-service`. Nếu máy đã cài Maven toàn cục, có thể thay bằng `mvn -f <service>\pom.xml clean package -DskipTests`.
+Maven Wrapper có sẵn tại `catalog-service` (dùng chung cho gateway và 5 service thương mại) và `ai-rag-service`. Nếu máy đã cài Maven toàn cục, có thể thay bằng `mvn -f <service>\pom.xml clean package -DskipTests`.
 
 ### 4. Khởi chạy Docker Compose
 
@@ -94,7 +102,7 @@ Nếu BuildKit trên Windows gặp lỗi chứng chỉ TLS (`x509`) khi tải �
 docker pull eclipse-temurin:21-jre
 ```
 
-Sau đó build và khởi chạy toàn bộ 6 service cùng 6 PostgreSQL database:
+Sau đó build và khởi chạy gateway, 6 service, 6 PostgreSQL database và RabbitMQ:
 
 ```powershell
 docker compose -f compose.yaml up --build -d
@@ -103,7 +111,8 @@ docker compose -f compose.yaml ps
 
 ### 5. Kiểm tra Health Check và Swagger UI
 
-- Health check của cả 6 service: `http://localhost:8081/q/health` đến `http://localhost:8086/q/health` (đều trả về `UP`).
+- Health check của gateway và 6 service: `http://localhost:8080/q/health` đến `http://localhost:8086/q/health` (đều trả về `UP`).
+- RabbitMQ Management: `http://localhost:15672` (tài khoản `retail`, mật khẩu `RABBITMQ_PASSWORD`).
 - Swagger UI: `http://localhost:8081/q/swagger-ui/` (`catalog-service`) và `http://localhost:8083/q/swagger-ui/` (`ai-rag-service`).
 
 ### 6. Chạy Unit Test và E2E
@@ -115,6 +124,12 @@ docker compose -f compose.yaml ps
 # Unit/Integration test catalog-service (9 test, cần catalog-db đang chạy và nạp biến từ .env)
 Get-Content .env | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process') } }
 .\catalog-service\mvnw.cmd -f catalog-service\pom.xml test
+```
+
+Chạy mô phỏng toàn hệ thống trên PowerShell (luồng chính, mô hình hình thoi và các tình huống lỗi):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\e2e\simulate.ps1
 ```
 
 Chạy kịch bản E2E trên Git Bash / WSL (cần `curl` và `jq`):
