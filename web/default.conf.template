@@ -11,7 +11,12 @@ server {
     set $notification http://notification-service${SVC_SUFFIX}:8080;
 
     root /usr/share/nginx/html;
-    location / { try_files $uri /index.html; }
+    # Pages and scripts revalidate on every load so a redeploy is picked up at once.
+    location / {
+        add_header Cache-Control "no-cache" always;
+        try_files $uri /index.html;
+    }
+    location /covers/ { expires 7d; }
 
     # Keycloak shares the storefront origin, so login works on any host name without CORS.
     location /auth/ {
