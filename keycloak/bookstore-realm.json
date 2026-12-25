@@ -1,0 +1,74 @@
+{
+  "realm": "bookstore",
+  "enabled": true,
+  "displayName": "Nhà Sách Microservices",
+  "accessTokenLifespan": 1800,
+  "sslRequired": "none",
+  "roles": {
+    "realm": [
+      {
+        "name": "admin",
+        "description": "Manage catalog and AI knowledge base"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "bookstore-web",
+      "name": "Bookstore storefront",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "redirectUris": [
+        "/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "attributes": {
+        "post.logout.redirect.uris": "+"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "admin",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Quản",
+      "lastName": "Trị",
+      "email": "admin@bookstore.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "admin123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "admin",
+        "default-roles-bookstore"
+      ]
+    },
+    {
+      "username": "customer",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Khách",
+      "lastName": "Hàng",
+      "email": "customer@bookstore.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "customer123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-bookstore"
+      ]
+    }
+  ]
+}

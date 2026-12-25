@@ -41,7 +41,55 @@ async function api(path, { method = 'GET', body, headers = {}, quiet = false } =
   }
   return data;
 }
-const admin = (path, opts = {}) => api(path, { ...opts, headers: { 'X-Admin-Key': state.adminKey } });
+const admin = (path, opts = {}) => api(path, { ...opts, headers: auth.token()
+  ? { Authorization: 'Bearer ' + auth.token() } : { 'X-Admin-Key': state.adminKey } });
+
+// ---------- Keycloak login (authorization code + PKCE) ----------
+const auth = {
+  base: location.origin + '/auth/realms/bookstore/protocol/openid-connect',
+  client: 'bookstore-web',
+  redirect: location.origin + '/oidc-callback',
+  token() {
+    const t = sessionStorage.getItem('accessToken');
+    if (t && this.claims(t).exp * 1000 > Date.now() + 5000) return t;
+    return null;
+  },
+  claims(t = this.token()) {
+    try { return JSON.parse(decodeURIComponent(escape(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch { return {}; }
+  },
+  isAdmin() { return (this.claims().realm_access?.roles || []).includes('admin'); },
+  async login() {
+    const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+    const stateId = b64url(crypto.getRandomValues(new Uint8Array(16)));
+    // crypto.subtle only exists on https or localhost; plain PKCE is the fallback for LAN demos.
+    const s256 = !!crypto.subtle;
+    const challenge = s256 ? b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))) : verifier;
+    sessionStorage.setItem('pkce', JSON.stringify({ verifier, stateId }));
+    location.href = this.base + '/auth?' + new URLSearchParams({ client_id: this.client, response_type: 'code', scope: 'openid',
+      redirect_uri: this.redirect, state: stateId, code_challenge: challenge, code_challenge_method: s256 ? 'S256' : 'plain' });
+  },
+  async callback() {
+    const q = new URLSearchParams(location.search);
+    const saved = JSON.parse(sessionStorage.getItem('pkce') || '{}');
+    sessionStorage.removeItem('pkce');
+    history.replaceState(null, '', '/#/admin');
+    if (!q.get('code') || q.get('state') !== saved.stateId) { toast('Đăng nhập không hợp lệ, thử lại', true); return; }
+    const res = await fetch(this.base + '/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'authorization_code',
+      client_id: this.client, code: q.get('code'), redirect_uri: this.redirect, code_verifier: saved.verifier }) });
+    const t = await res.json();
+    if (!res.ok) { toast('Keycloak từ chối: ' + (t.error_description || t.error), true); return; }
+    sessionStorage.setItem('accessToken', t.access_token);
+    sessionStorage.setItem('idToken', t.id_token);
+    toast('Đã đăng nhập: ' + this.claims().preferred_username);
+  },
+  logout() {
+    const idToken = sessionStorage.getItem('idToken');
+    sessionStorage.removeItem('accessToken'); sessionStorage.removeItem('idToken');
+    location.href = this.base + '/logout?' + new URLSearchParams({ client_id: this.client,
+      post_logout_redirect_uri: location.origin + '/#/admin', ...(idToken ? { id_token_hint: idToken } : {}) });
+  },
+};
+function b64url(bytes) { return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 
 // ---------- Data ----------
 const categoryName = id => state.categories.find(c => c.id === id)?.name || '';
@@ -361,11 +409,13 @@ async function ask(q) {
 function renderAdmin() {
   $('#view').innerHTML = `
     <div class="crumb"><a href="#/">Trang chủ</a> › Quản trị</div>
-    <div class="card"><h2>Khóa quản trị</h2>
-      <form id="admin-key-form" class="inline">
-        <input name="key" type="password" placeholder="ADMIN_API_KEY trong file .env" required>
-        <button type="submit">Lưu</button><span id="admin-key-state" class="muted" style="white-space:nowrap"></span>
-      </form></div>
+    <div class="card"><h2>Đăng nhập quản trị</h2>
+      <div id="login-box" class="row"></div>
+      <details style="margin-top:10px"><summary class="muted">Hoặc dùng khóa quản trị (cho script, không cần Keycloak)</summary>
+        <form id="admin-key-form" class="inline" style="margin-top:8px">
+          <input name="key" type="password" placeholder="ADMIN_API_KEY trong file .env" required>
+          <button type="submit">Lưu</button><span id="admin-key-state" class="muted" style="white-space:nowrap"></span>
+        </form></details></div>
     <div class="two-col">
       <div class="card"><h2>Danh mục</h2><ul id="admin-categories" class="list"></ul>
         <form id="category-form" class="inline"><input name="name" placeholder="Tên danh mục mới" required><button type="submit">Thêm</button></form></div>
@@ -394,7 +444,17 @@ function renderAdmin() {
   bindAdmin();
   drawAdmin();
 }
-function updateAdminState() { $('#admin-key-state').textContent = state.adminKey ? 'Đã lưu khóa cho phiên này' : 'Chưa có khóa'; }
+function updateAdminState() {
+  $('#admin-key-state').textContent = state.adminKey ? 'Đã lưu khóa cho phiên này' : 'Chưa có khóa';
+  const c = auth.token() ? auth.claims() : null;
+  $('#login-box').innerHTML = c
+    ? `<span>Đã đăng nhập: <b>${esc(c.preferred_username)}</b> ${auth.isAdmin() ? statusTag('admin') : '<span class="status s-DECLINED">không có quyền admin</span>'}</span>
+       <button id="logout-btn">Đăng xuất</button>`
+    : `<button class="primary" id="login-btn">Đăng nhập bằng Keycloak</button>
+       <span class="muted">Tài khoản demo: <code>admin</code> / <code>admin123</code> · không có quyền: <code>customer</code> / <code>customer123</code></span>`;
+  $('#login-btn')?.addEventListener('click', () => auth.login());
+  $('#logout-btn')?.addEventListener('click', () => auth.logout());
+}
 async function drawAdmin() {
   updateAdminState();
   await loadCatalog();
@@ -504,4 +564,4 @@ async function loadHealth() {
 
 // ---------- Start ----------
 saveCart();
-loadCatalog().then(route).catch(e => { $('#view').innerHTML = `<div class="card">Không kết nối được Catalog: ${esc(e.message)}</div>`; });
+(location.pathname === '/oidc-callback' ? auth.callback() : Promise.resolve()).then(loadCatalog).then(route).catch(e => { $('#view').innerHTML = `<div class="card">Không kết nối được Catalog: ${esc(e.message)}</div>`; });

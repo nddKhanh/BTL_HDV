@@ -122,6 +122,7 @@ services:
       CATALOG_JDBC_URL: jdbc:postgresql://catalog-db:5432/catalog_db
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
       ADMIN_API_KEY: ${ADMIN_API_KEY}
+      OIDC_AUTH_SERVER_URL: http://keycloak:8080/auth/realms/bookstore
     depends_on:
       catalog-db: {condition: service_healthy}
 
@@ -201,6 +202,7 @@ services:
       CATALOG_BASE_URL: http://catalog-service:8080
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
       ADMIN_API_KEY: ${ADMIN_API_KEY}
+      OIDC_AUTH_SERVER_URL: http://keycloak:8080/auth/realms/bookstore
       GEMINI_API_KEY: ${GEMINI_API_KEY}
       GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-gemini-3.5-flash-lite}
       GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-gemini-embedding-001}
@@ -218,6 +220,20 @@ services:
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
     depends_on:
       api-gateway: {condition: service_started}
+      keycloak: {condition: service_started}
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.7
+    command: ["start-dev", "--import-realm", "--http-relative-path=/auth"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME_STRICT: "false"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HTTP_ENABLED: "true"
+      JAVA_OPTS_KC_HEAP: "-XX:MaxRAMPercentage=10 -Xmx384m"
+    volumes: ["./keycloak/bookstore-realm.json:/opt/keycloak/data/import/bookstore-realm.json:ro"]
+    ports: ["127.0.0.1:8180:8080"]
 
   jaeger:
     image: jaegertracing/all-in-one:1.62.0

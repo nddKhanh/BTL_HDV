@@ -4,6 +4,7 @@ server {
     resolver 127.0.0.11 valid=10s ipv6=off;
 
     set $gateway http://api-gateway:8080;
+    set $keycloak http://keycloak:8080;
     set $payment http://payment-service:8080;
     set $shipping http://shipping-service:8080;
     set $notification http://notification-service:8080;
@@ -11,6 +12,16 @@ server {
     root /usr/share/nginx/html;
     location / { try_files $uri /index.html; }
 
+    # Keycloak shares the storefront origin, so login works on any host name without CORS.
+    location /auth/ {
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_buffer_size 16k;
+        proxy_buffers 8 16k;
+        proxy_pass $keycloak;
+    }
     location /api/ {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_read_timeout 120s;
