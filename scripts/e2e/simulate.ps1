@@ -83,10 +83,11 @@ $right = Start-Job { param($u, $k) & curl.exe -s -o NUL -w '%{http_code} %{time_
 $null = Wait-Job $left, $right -Timeout 90
 $l = Receive-Job $left; $ri = Receive-Job $right; Remove-Job $left, $right -Force
 $docs = Sql 'ai-db' 'knowledge' 'knowledge_db' "select count(*) from knowledge_documents where source_type='PRODUCT'"
+$active = [string](Invoke-Api GET "$gateway/api/products?size=1").Json.total
 Check 'Đỉnh 1 Gateway nhận đồng thời 2 nhánh' ([bool]$l -and [bool]$ri) 'POST /api/orders và POST /api/admin/knowledge/reindex'
 Check 'Đỉnh 2 Order: Gateway -> Order -> Catalog (C1, C2)' ($l -like '201*') "HTTP/giây: $l"
-Check 'Đỉnh 3 AI RAG: Gateway -> AI RAG -> Catalog (C5)' ($docs -eq '3') "$docs sản phẩm được đồng bộ vào knowledge_db"
-Check 'Đỉnh 4 Catalog phục vụ cả 2 nhánh' ((Get-Stock) -eq $stock - 1 -and $docs -eq '3') "tồn kho $stock -> $(Get-Stock)"
+Check 'Đỉnh 3 AI RAG: Gateway -> AI RAG -> Catalog (C5)' ($docs -eq $active) "$docs/$active sản phẩm được đồng bộ vào knowledge_db"
+Check 'Đỉnh 4 Catalog phục vụ cả 2 nhánh' ((Get-Stock) -eq $stock - 1 -and $docs -eq $active) "tồn kho $stock -> $(Get-Stock)"
 Write-Host "  [INFO] Bước tạo embedding gọi Gemini: HTTP/giây $ri (cần GEMINI_API_KEY thật để trả 200)" -ForegroundColor Yellow
 
 Step 'KB5. Notification ngừng hoạt động: đơn hàng không bị ảnh hưởng'
@@ -115,7 +116,8 @@ $pay = (Invoke-Api GET "http://localhost:8084/internal/payments/$id" $internal).
 Check 'Thanh toán dở dang' ($p.Status -eq 503 -and $pay -eq 'AUTHORIZED') "HTTP $($p.Status), payment $pay"
 Compose start shipping-service
 $null = Wait-Healthy 8085
-$c = Invoke-Api POST "$gateway/api/orders/$id/cancel" $key
+# Order's shipping circuit may still be open for a few seconds; a client retries on 503.
+$null = Wait-Until { $script:c = Invoke-Api POST "$gateway/api/orders/$id/cancel" $key; $script:c.Status -ne 503 } 30
 $pay = (Invoke-Api GET "http://localhost:8084/internal/payments/$id" $internal).Json.status
 Check 'Hủy đơn hoàn lại tiền đã giữ' ($c.Json.status -eq 'CANCELLED' -and $pay -eq 'REFUNDED') "đơn $($c.Json.status), payment $pay"
 

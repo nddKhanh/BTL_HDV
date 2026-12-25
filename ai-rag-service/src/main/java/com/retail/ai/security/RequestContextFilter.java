@@ -1,5 +1,6 @@
 package com.retail.ai.security;
 
+import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.annotation.Priority;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Priorities;
@@ -24,6 +25,7 @@ public class RequestContextFilter implements ContainerRequestFilter, ContainerRe
     public static final String REQUEST_ID = "requestId";
 
     @Inject RequestIdHolder requestIdHolder;
+    @Inject SecurityIdentity identity;
     @ConfigProperty(name = "app.admin-key") String adminKey;
     @ConfigProperty(name = "app.internal-key") String internalKey;
 
@@ -39,8 +41,11 @@ public class RequestContextFilter implements ContainerRequestFilter, ContainerRe
         if (path == null) path = "";
         while (path.startsWith("/")) path = path.substring(1);
 
-        if ((path.equals("api/admin") || path.startsWith("api/admin/")) && !sameSecret(adminKey, request.getHeaderString("X-Admin-Key"))) {
-            reject(request, requestId);
+        // Admin calls accept a Keycloak token with the admin role or X-Admin-Key.
+        if ((path.equals("api/admin") || path.startsWith("api/admin/")) && !identity.hasRole("admin")
+                && !sameSecret(adminKey, request.getHeaderString("X-Admin-Key"))) {
+            if (identity.isAnonymous()) reject(request, requestId);
+            else forbid(request, requestId);
         } else if ((path.equals("internal") || path.startsWith("internal/")) && !sameSecret(internalKey, request.getHeaderString("X-Internal-Key"))) {
             reject(request, requestId);
         }
@@ -55,7 +60,14 @@ public class RequestContextFilter implements ContainerRequestFilter, ContainerRe
     private void reject(ContainerRequestContext request, String requestId) {
         request.abortWith(Response.status(401).type(MediaType.APPLICATION_JSON)
                 .entity(Map.of("error", Map.of("code", "UNAUTHORIZED",
-                        "message", "Missing or invalid API key", "requestId", requestId)))
+                        "message", "Missing or invalid credentials", "requestId", requestId)))
+                .build());
+    }
+
+    private void forbid(ContainerRequestContext request, String requestId) {
+        request.abortWith(Response.status(403).type(MediaType.APPLICATION_JSON)
+                .entity(Map.of("error", Map.of("code", "FORBIDDEN",
+                        "message", "Admin role required", "requestId", requestId)))
                 .build());
     }
 

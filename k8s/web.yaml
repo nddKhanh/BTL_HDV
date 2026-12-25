@@ -1,0 +1,52 @@
+# Storefront exposed on NodePort 30300.
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector:
+    app: web
+  ports:
+  - port: 80
+    targetPort: 80
+    nodePort: 30300
+  type: NodePort
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels:
+    app: web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+      - name: web
+        image: bookstore/web:latest
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: INTERNAL_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: bookstore-secrets
+              key: INTERNAL_API_KEY
+        - name: NGINX_RESOLVER
+          value: kube-dns.kube-system.svc.cluster.local
+        - name: SVC_SUFFIX
+          value: .bookstore.svc.cluster.local
+        ports:
+        - containerPort: 80
+        resources:
+          requests:
+            memory: 16Mi
+            cpu: 50m
+          limits:
+            memory: 64Mi

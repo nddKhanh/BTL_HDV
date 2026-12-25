@@ -1,5 +1,6 @@
 package com.retail.catalog.security;
 
+import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.annotation.Priority;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Priorities;
@@ -13,7 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * /api/admin/** requires X-Admin-Key, /internal/** requires X-Internal-Key.
+ * /api/admin/** requires a Keycloak token with the admin role or X-Admin-Key; /internal/** requires X-Internal-Key.
  * Runs pre-matching so unknown protected paths are also rejected before routing.
  */
 @Provider
@@ -27,16 +28,19 @@ public class ApiKeyFilter implements ContainerRequestFilter {
     @Inject
     ApiKeys apiKeys;
 
+    @Inject
+    SecurityIdentity identity;
+
     @Override
     public void filter(ContainerRequestContext request) {
         String path = normalize(request.getUriInfo().getPath());
         if (isUnder(path, "api/admin")) {
-            if (!apiKeys.isValidAdminKey(request.getHeaderString(ADMIN_HEADER))) {
-                reject(request);
+            if (!identity.hasRole("admin") && !apiKeys.isValidAdminKey(request.getHeaderString(ADMIN_HEADER))) {
+                reject(request, identity.isAnonymous() ? Response.Status.UNAUTHORIZED : Response.Status.FORBIDDEN);
             }
         } else if (isUnder(path, "internal")) {
             if (!apiKeys.isValidInternalKey(request.getHeaderString(INTERNAL_HEADER))) {
-                reject(request);
+                reject(request, Response.Status.UNAUTHORIZED);
             }
         }
     }
@@ -51,13 +55,13 @@ public class ApiKeyFilter implements ContainerRequestFilter {
         return path.equals(prefix) || path.startsWith(prefix + "/");
     }
 
-    private static void reject(ContainerRequestContext request) {
+    private static void reject(ContainerRequestContext request, Response.Status status) {
         Object requestId = request.getProperty(RequestIdFilter.REQUEST_ID_PROP);
         Map<String, Object> error = new LinkedHashMap<>();
-        error.put("code", "UNAUTHORIZED");
-        error.put("message", "Missing or invalid API key");
+        error.put("code", status == Response.Status.FORBIDDEN ? "FORBIDDEN" : "UNAUTHORIZED");
+        error.put("message", status == Response.Status.FORBIDDEN ? "Admin role required" : "Missing or invalid credentials");
         error.put("requestId", requestId == null ? "unknown" : requestId.toString());
-        request.abortWith(Response.status(Response.Status.UNAUTHORIZED)
+        request.abortWith(Response.status(status)
                 .type(MediaType.APPLICATION_JSON)
                 .entity(Map.of("error", error))
                 .build());

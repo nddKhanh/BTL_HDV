@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nhà Sách Microservices</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="wrap">
+    <span>Bản demo bài tập lớn · Thanh toán và giao hàng là mô phỏng</span>
+    <span>Hỗ trợ: <b>1900 0000</b> (giả lập)</span>
+  </div>
+</div>
+
+<header class="header">
+  <div class="wrap">
+    <a class="logo" href="#/"><span class="logo-mark">S</span><span>Nhà Sách<small>Microservices</small></span></a>
+    <form id="search-form" class="search">
+      <input id="search" type="search" placeholder="Tìm tên sách…">
+      <button type="submit" aria-label="Tìm">🔍</button>
+    </form>
+    <nav class="actions">
+      <a href="#/orders">📦<span>Đơn hàng</span></a>
+      <a href="#/admin">⚙️<span>Quản trị</span></a>
+      <a href="#/cart" class="cart-link">🛒<span>Giỏ hàng</span><b id="cart-count">0</b></a>
+    </nav>
+  </div>
+</header>
+
+<nav class="catbar">
+  <div class="wrap" id="catbar">
+    <a href="#/all">TẤT CẢ SẢN PHẨM</a>
+  </div>
+</nav>
+
+<main class="wrap" id="view"></main>
+
+<footer class="footer">
+  <div class="wrap cols">
+    <div>
+      <h4>Nhà Sách Microservices</h4>
+      <p>Cửa hàng sách mô phỏng cho bài tập lớn Hệ thống hướng dịch vụ.
+        Sáu microservice Quarkus, mỗi service một cơ sở dữ liệu PostgreSQL.</p>
+    </div>
+    <div>
+      <h4>Mua sắm</h4>
+      <a href="#/all">Tất cả sách</a><a href="#/cart">Giỏ hàng</a><a href="#/orders">Tra cứu đơn hàng</a>
+    </div>
+    <div>
+      <h4>Hỗ trợ</h4>
+      <a href="#/chat">Trợ lý AI</a><a href="#/system">Tình trạng hệ thống</a><a href="#/admin">Quản trị</a>
+    </div>
+    <div>
+      <h4>Ghi chú</h4>
+      <p>Ảnh bìa lấy từ Open Library (openlibrary.org).
+        Giá, tồn kho và đơn hàng là dữ liệu mẫu.</p>
+    </div>
+  </div>
+</footer>
+
+<button id="chat-fab" title="Hỏi trợ lý AI" onclick="location.hash='#/chat'">💬</button>
+<div id="modal" class="modal" hidden></div>
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

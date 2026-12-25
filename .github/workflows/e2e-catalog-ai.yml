@@ -15,6 +15,7 @@ jobs:
       RABBITMQ_PASSWORD: ci_not_used
       INTERNAL_API_KEY: ci_internal_key_2026
       ADMIN_API_KEY: ci_admin_key_2026
+      KEYCLOAK_ADMIN_PASSWORD: ci_keycloak_pass
       GEMINI_API_KEY: ci_not_used
     steps:
       - uses: actions/checkout@v4

@@ -1,3 +1,8 @@
+# Shared JVM settings: capped heap so the full stack fits on an 8 GB machine, traces go to Jaeger.
+x-java-env: &java-env
+  JAVA_TOOL_OPTIONS: "-Xms32m -Xmx192m -XX:MaxMetaspaceSize=160m -XX:+UseSerialGC -XX:TieredStopAtLevel=1"
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+
 services:
   catalog-db:
     image: postgres:16
@@ -93,8 +98,10 @@ services:
 
   api-gateway:
     build: ./api-gateway
+    image: bookstore/api-gateway:latest
     ports: ["8080:8080"]
     environment:
+      <<: *java-env
       PORT: "8080"
       CATALOG_BASE_URL: http://catalog-service:8080
       ORDER_BASE_URL: http://order-service:8080
@@ -107,21 +114,26 @@ services:
 
   catalog-service:
     build: ./catalog-service
+    image: bookstore/catalog-service:latest
     ports: ["127.0.0.1:8081:8080"]
     environment:
+      <<: *java-env
       PORT: "8080"
       CATALOG_DB_USER: catalog
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD}
       CATALOG_JDBC_URL: jdbc:postgresql://catalog-db:5432/catalog_db
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
       ADMIN_API_KEY: ${ADMIN_API_KEY}
+      OIDC_AUTH_SERVER_URL: http://keycloak:8080/auth/realms/bookstore
     depends_on:
       catalog-db: {condition: service_healthy}
 
   order-service:
     build: ./order-service
+    image: bookstore/order-service:latest
     ports: ["127.0.0.1:8082:8080"]
     environment:
+      <<: *java-env
       PORT: "8080"
       ORDER_DB_USER: orders
       ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD}
@@ -141,8 +153,10 @@ services:
 
   payment-service:
     build: ./payment-service
+    image: bookstore/payment-service:latest
     ports: ["127.0.0.1:8084:8080"]
     environment:
+      <<: *java-env
       PORT: "8080"
       PAYMENT_DB_USER: payments
       PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD}
@@ -153,8 +167,10 @@ services:
 
   shipping-service:
     build: ./shipping-service
+    image: bookstore/shipping-service:latest
     ports: ["127.0.0.1:8085:8080"]
     environment:
+      <<: *java-env
       PORT: "8080"
       SHIPPING_DB_USER: shipping
       SHIPPING_DB_PASSWORD: ${SHIPPING_DB_PASSWORD}
@@ -165,8 +181,10 @@ services:
 
   notification-service:
     build: ./notification-service
+    image: bookstore/notification-service:latest
     ports: ["127.0.0.1:8086:8080"]
     environment:
+      <<: *java-env
       PORT: "8080"
       NOTIFICATION_DB_USER: notifications
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD}
@@ -180,8 +198,10 @@ services:
 
   ai-rag-service:
     build: ./ai-rag-service
+    image: bookstore/ai-rag-service:latest
     ports: ["127.0.0.1:8083:8080"]
     environment:
+      <<: *java-env
       PORT: "8080"
       AI_DB_USER: knowledge
       AI_DB_PASSWORD: ${AI_DB_PASSWORD}
@@ -189,12 +209,66 @@ services:
       CATALOG_BASE_URL: http://catalog-service:8080
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
       ADMIN_API_KEY: ${ADMIN_API_KEY}
+      OIDC_AUTH_SERVER_URL: http://keycloak:8080/auth/realms/bookstore
       GEMINI_API_KEY: ${GEMINI_API_KEY}
       GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-gemini-3.5-flash-lite}
       GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-gemini-embedding-001}
     depends_on:
       ai-db: {condition: service_healthy}
       catalog-service: {condition: service_started}
+
+  web:
+    image: bookstore/web:latest
+    build:
+      context: ./web
+      additional_contexts:
+        faq: ./ai-rag-service/demo
+    ports: ["3000:80"]
+    environment:
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+    depends_on:
+      api-gateway: {condition: service_started}
+      keycloak: {condition: service_started}
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.7
+    command: ["start-dev", "--import-realm", "--http-relative-path=/auth"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME_STRICT: "false"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HTTP_ENABLED: "true"
+      JAVA_OPTS_KC_HEAP: "-XX:MaxRAMPercentage=10 -Xmx384m"
+    volumes: ["./keycloak/bookstore-realm.json:/opt/keycloak/data/import/bookstore-realm.json:ro"]
+    ports: ["127.0.0.1:8180:8080"]
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      MEMORY_MAX_TRACES: "5000"
+    ports: ["127.0.0.1:16686:16686"]
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    profiles: ["observability"]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=2d"]
+    volumes: ["./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    profiles: ["observability"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3001:3000"]
+    depends_on: [prometheus]
 
 volumes:
   catalog-data:

@@ -1,0 +1,64 @@
+# Storefront: serves the static UI; public API calls go through api-gateway.
+server {
+    listen 80;
+    # Docker DNS by default; Kubernetes sets the cluster resolver and a namespace suffix.
+    resolver ${NGINX_RESOLVER} valid=10s ipv6=off;
+
+    set $gateway http://api-gateway${SVC_SUFFIX}:8080;
+    set $keycloak http://keycloak${SVC_SUFFIX}:8080;
+    set $payment http://payment-service${SVC_SUFFIX}:8080;
+    set $shipping http://shipping-service${SVC_SUFFIX}:8080;
+    set $notification http://notification-service${SVC_SUFFIX}:8080;
+
+    root /usr/share/nginx/html;
+    # Pages and scripts revalidate on every load so a redeploy is picked up at once.
+    location / {
+        add_header Cache-Control "no-cache" always;
+        try_files $uri /index.html;
+    }
+    location /covers/ { expires 7d; }
+
+    # Keycloak shares the storefront origin, so login works on any host name without CORS.
+    location /auth/ {
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_buffer_size 16k;
+        proxy_buffers 8 16k;
+        proxy_pass $keycloak;
+    }
+    location /api/ {
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 120s;
+        proxy_pass $gateway;
+    }
+    location = /health/gateway {
+        rewrite ^ /q/health break;
+        proxy_pass $gateway;
+    }
+    location ~ ^/health/(?<svc>catalog|order|ai-rag|payment|shipping|notification)$ {
+        rewrite ^ /q/health break;
+        proxy_pass http://$svc-service${SVC_SUFFIX}:8080;
+    }
+
+    # Read-only view of internal state for the demo; the internal key never reaches the browser.
+    location /ops/payments/ {
+        limit_except GET { deny all; }
+        rewrite ^/ops/payments/(.*)$ /internal/payments/$1 break;
+        proxy_set_header X-Internal-Key ${INTERNAL_API_KEY};
+        proxy_pass $payment;
+    }
+    location /ops/shipments/ {
+        limit_except GET { deny all; }
+        rewrite ^/ops/shipments/(.*)$ /internal/shipments/$1 break;
+        proxy_set_header X-Internal-Key ${INTERNAL_API_KEY};
+        proxy_pass $shipping;
+    }
+    location /ops/notifications/ {
+        limit_except GET { deny all; }
+        rewrite ^/ops/notifications/(.*)$ /internal/notifications/$1 break;
+        proxy_set_header X-Internal-Key ${INTERNAL_API_KEY};
+        proxy_pass $notification;
+    }
+}
