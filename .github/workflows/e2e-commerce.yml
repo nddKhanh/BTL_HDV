@@ -2,9 +2,9 @@ name: Commerce E2E
 
 on:
   push:
-    paths: ['api-gateway/**', 'catalog-service/**', 'order-service/**', 'payment-service/**', 'shipping-service/**', 'notification-service/**', 'compose.yaml', 'scripts/e2e/commerce-flow.sh', '.github/workflows/e2e-commerce.yml']
+    paths: ['api-gateway/**', 'web/**', 'keycloak/**', 'catalog-service/**', 'order-service/**', 'payment-service/**', 'shipping-service/**', 'notification-service/**', 'compose.yaml', 'scripts/e2e/commerce-flow.sh', '.github/workflows/e2e-commerce.yml']
   pull_request:
-    paths: ['api-gateway/**', 'catalog-service/**', 'order-service/**', 'payment-service/**', 'shipping-service/**', 'notification-service/**', 'compose.yaml', 'scripts/e2e/commerce-flow.sh', '.github/workflows/e2e-commerce.yml']
+    paths: ['api-gateway/**', 'web/**', 'keycloak/**', 'catalog-service/**', 'order-service/**', 'payment-service/**', 'shipping-service/**', 'notification-service/**', 'compose.yaml', 'scripts/e2e/commerce-flow.sh', '.github/workflows/e2e-commerce.yml']
 
 jobs:
   commerce-flow:
@@ -19,6 +19,7 @@ jobs:
       RABBITMQ_PASSWORD: ci_rabbitmq_pass
       INTERNAL_API_KEY: ci_internal_key_2026
       ADMIN_API_KEY: ci_admin_key_2026
+      KEYCLOAK_ADMIN_PASSWORD: ci_keycloak_pass
       GEMINI_API_KEY: ci_not_used
     steps:
       - uses: actions/checkout@v4
