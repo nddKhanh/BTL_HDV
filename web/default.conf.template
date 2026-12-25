@@ -28,6 +28,10 @@ server {
         proxy_read_timeout 120s;
         proxy_pass $gateway;
     }
+    location = /health/gateway {
+        rewrite ^ /q/health break;
+        proxy_pass $gateway;
+    }
     location ~ ^/health/(?<svc>catalog|order|ai-rag|payment|shipping|notification)$ {
         rewrite ^ /q/health break;
         proxy_pass http://$svc-service${SVC_SUFFIX}:8080;

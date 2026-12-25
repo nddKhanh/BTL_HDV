@@ -144,6 +144,8 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 
 .health { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-bottom: 12px; }
 .health .card { margin: 0; }
+.tool { border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; color: var(--red); font-weight: 600; }
+.tool:hover { background: var(--red-soft); }
 .arch { background: var(--bg); padding: 14px; border-radius: 8px; overflow: auto; font-size: .85rem; }
 code { background: var(--bg); padding: 1px 5px; border-radius: 4px; word-break: break-all; }
 

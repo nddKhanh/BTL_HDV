@@ -537,21 +537,32 @@ function renderSystem() {
   $('#view').innerHTML = `
     <div class="crumb"><a href="#/">Trang chủ</a> › Tình trạng hệ thống</div>
     <div class="card"><h2>Tình trạng các service</h2><div id="health" class="health"></div><button id="health-refresh">Kiểm tra lại</button></div>
+    <div class="card"><h2>Công cụ giám sát</h2>
+      <p class="hint">Chỉ mở được trên máy chạy Docker. Grafana và Prometheus cần <code>docker compose --profile observability up -d</code>.</p>
+      <div class="row">
+        <a class="tool" target="_blank" href="${toolUrl(16686)}">Jaeger · tracing</a>
+        <a class="tool" target="_blank" href="${toolUrl(3001)}/d/bookstore-overview">Grafana · dashboard</a>
+        <a class="tool" target="_blank" href="${toolUrl(9090)}">Prometheus</a>
+        <a class="tool" target="_blank" href="${toolUrl(15672)}">RabbitMQ</a>
+        <a class="tool" target="_blank" href="/auth/admin/">Keycloak</a>
+      </div></div>
     <div class="card"><h2>Kiến trúc</h2><pre class="arch">
-Trình duyệt ──► web (nginx :8080)
-                 ├─ /api/products, /api/categories ─► catalog-service  (catalog_db)
-                 ├─ /api/orders ───────────────────► order-service    (order_db)
-                 │                                    ├─► catalog  C1 báo giá · C2 giữ kho · C4 hoàn kho
-                 │                                    ├─► payment-service      (payment_db)
-                 │                                    ├─► shipping-service     (shipping_db)
-                 │                                    └─► notification-service (notification_db)
-                 └─ /api/chat ─────────────────────► ai-rag-service   (knowledge_db + pgvector)
-                                                      └─► catalog  C5 feed sản phẩm</pre></div>`;
+Trình duyệt ──► web (nginx :3000) ── /auth ──► Keycloak (JWT cho quản trị)
+                 └─ /api ──► api-gateway (rate limit · circuit breaker)
+                              ├─► catalog-service  (catalog_db)
+                              ├─► order-service    (order_db)
+                              │     ├─► catalog  C1 báo giá · C2 giữ kho · C4 hoàn kho
+                              │     ├─► payment-service   (payment_db)
+                              │     ├─► shipping-service  (shipping_db)
+                              │     └─ outbox ─► RabbitMQ ─► notification-service (notification_db)
+                              └─► ai-rag-service   (knowledge_db + pgvector) ─► catalog C5
+Mọi service ─► Jaeger (trace) · Prometheus (metrics) ─► Grafana</pre></div>`;
   $('#health-refresh').onclick = loadHealth;
   loadHealth();
 }
+const toolUrl = port => `${location.protocol}//${location.hostname}:${port}`;
 async function loadHealth() {
-  const svcs = [['catalog', 'Catalog', 8081], ['order', 'Order', 8082], ['ai-rag', 'AI RAG', 8083],
+  const svcs = [['gateway', 'API Gateway', 8080], ['catalog', 'Catalog', 8081], ['order', 'Order', 8082], ['ai-rag', 'AI RAG', 8083],
     ['payment', 'Payment', 8084], ['shipping', 'Shipping', 8085], ['notification', 'Notification', 8086]];
   $('#health').innerHTML = svcs.map(([k, n, p]) => `<div class="card" id="h-${k}"><b>${n}</b> <span class="muted">:${p}</span><div>…</div></div>`).join('');
   await Promise.all(svcs.map(async ([k]) => {
