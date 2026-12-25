@@ -1,13 +1,14 @@
 # Storefront: serves the static UI; public API calls go through api-gateway.
 server {
     listen 80;
-    resolver 127.0.0.11 valid=10s ipv6=off;
+    # Docker DNS by default; Kubernetes sets the cluster resolver and a namespace suffix.
+    resolver ${NGINX_RESOLVER} valid=10s ipv6=off;
 
-    set $gateway http://api-gateway:8080;
-    set $keycloak http://keycloak:8080;
-    set $payment http://payment-service:8080;
-    set $shipping http://shipping-service:8080;
-    set $notification http://notification-service:8080;
+    set $gateway http://api-gateway${SVC_SUFFIX}:8080;
+    set $keycloak http://keycloak${SVC_SUFFIX}:8080;
+    set $payment http://payment-service${SVC_SUFFIX}:8080;
+    set $shipping http://shipping-service${SVC_SUFFIX}:8080;
+    set $notification http://notification-service${SVC_SUFFIX}:8080;
 
     root /usr/share/nginx/html;
     location / { try_files $uri /index.html; }
@@ -29,7 +30,7 @@ server {
     }
     location ~ ^/health/(?<svc>catalog|order|ai-rag|payment|shipping|notification)$ {
         rewrite ^ /q/health break;
-        proxy_pass http://$svc-service:8080;
+        proxy_pass http://$svc-service${SVC_SUFFIX}:8080;
     }
 
     # Read-only view of internal state for the demo; the internal key never reaches the browser.

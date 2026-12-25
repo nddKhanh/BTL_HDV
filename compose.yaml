@@ -98,6 +98,7 @@ services:
 
   api-gateway:
     build: ./api-gateway
+    image: bookstore/api-gateway:latest
     ports: ["8080:8080"]
     environment:
       <<: *java-env
@@ -113,6 +114,7 @@ services:
 
   catalog-service:
     build: ./catalog-service
+    image: bookstore/catalog-service:latest
     ports: ["127.0.0.1:8081:8080"]
     environment:
       <<: *java-env
@@ -128,6 +130,7 @@ services:
 
   order-service:
     build: ./order-service
+    image: bookstore/order-service:latest
     ports: ["127.0.0.1:8082:8080"]
     environment:
       <<: *java-env
@@ -150,6 +153,7 @@ services:
 
   payment-service:
     build: ./payment-service
+    image: bookstore/payment-service:latest
     ports: ["127.0.0.1:8084:8080"]
     environment:
       <<: *java-env
@@ -163,6 +167,7 @@ services:
 
   shipping-service:
     build: ./shipping-service
+    image: bookstore/shipping-service:latest
     ports: ["127.0.0.1:8085:8080"]
     environment:
       <<: *java-env
@@ -176,6 +181,7 @@ services:
 
   notification-service:
     build: ./notification-service
+    image: bookstore/notification-service:latest
     ports: ["127.0.0.1:8086:8080"]
     environment:
       <<: *java-env
@@ -192,6 +198,7 @@ services:
 
   ai-rag-service:
     build: ./ai-rag-service
+    image: bookstore/ai-rag-service:latest
     ports: ["127.0.0.1:8083:8080"]
     environment:
       <<: *java-env
@@ -211,6 +218,7 @@ services:
       catalog-service: {condition: service_started}
 
   web:
+    image: bookstore/web:latest
     build:
       context: ./web
       additional_contexts:
