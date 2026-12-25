@@ -1,7 +1,6 @@
 package com.retail.order;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.inject.Inject;
 import jakarta.persistence.*;
@@ -10,22 +9,17 @@ import jakarta.validation.constraints.*;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.*;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
-import org.jboss.logging.Logger;
-import java.net.URI;
-import java.net.http.*;
-import java.time.Duration;
 import java.util.*;
 
 @Path("/api/orders") @Produces(MediaType.APPLICATION_JSON) @Consumes(MediaType.APPLICATION_JSON)
 public class OrderResource {
-    private static final Logger LOG=Logger.getLogger(OrderResource.class);
     @PersistenceContext EntityManager em;
     @Inject ObjectMapper json;
     @ConfigProperty(name="app.internal-key") String key;
     @ConfigProperty(name="app.catalog-base-url") String catalog;
     @ConfigProperty(name="app.payment-base-url") String payment;
     @ConfigProperty(name="app.shipping-base-url") String shipping;
-    private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+    @Inject DownstreamClient downstream;
     public record Item(@NotNull UUID productId,@Min(1) @Max(99) int quantity) {}
     public record CreateOrder(@Email @NotBlank String customerEmail,@NotBlank @Size(max=1000) String shippingAddress,@NotNull @Size(min=1,max=20) List<Item> items) {}
     public record Pay(@NotBlank @Size(max=30) String method,boolean simulateFailure) {}
@@ -56,5 +50,6 @@ public class OrderResource {
     }
     /** Compensation step: 404 means the dependency has nothing to undo. */
     private void postIfExists(String url){try{post(url,Map.of());}catch(BadGatewayException e){if(e.upstreamStatus!=404)throw e;}}
-    private Map<String,Object> post(String url,Object body){try{String text=json.writeValueAsString(body);HttpRequest r=HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(5)).header("Content-Type","application/json").header("X-Internal-Key",key).POST(HttpRequest.BodyPublishers.ofString(text)).build();HttpResponse<String>res=http.send(r,HttpResponse.BodyHandlers.ofString());if(res.statusCode()<200||res.statusCode()>=300)throw new BadGatewayException("Dependency request failed: "+url,res.statusCode());return json.readValue(res.body(),new TypeReference<>(){});}catch(InterruptedException e){Thread.currentThread().interrupt();throw new ServiceUnavailableException("Dependency request interrupted");}catch(Exception e){if(e instanceof WebApplicationException w)throw w;LOG.warnf("POST %s failed: %s",url,e);throw new ServiceUnavailableException("Dependency request failed");}}
+    /** Picks the circuit breaker of the dependency that owns the URL. */
+    private Map<String,Object> post(String url,Object body){if(url.startsWith(catalog))return downstream.catalog(url,body);if(url.startsWith(payment))return downstream.payment(url,body);return downstream.shipping(url,body);}
 }
