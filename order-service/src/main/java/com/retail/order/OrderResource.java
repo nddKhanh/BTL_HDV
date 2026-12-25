@@ -21,7 +21,7 @@ public class OrderResource {
     @ConfigProperty(name="app.shipping-base-url") String shipping;
     @Inject DownstreamClient downstream;
     public record Item(@NotNull UUID productId,@Min(1) @Max(99) int quantity) {}
-    public record CreateOrder(@Email @NotBlank String customerEmail,@NotBlank @Size(max=1000) String shippingAddress,@NotNull @Size(min=1,max=20) List<Item> items) {}
+    public record CreateOrder(@Email @NotBlank String customerEmail,@NotBlank @Size(max=1000) String shippingAddress,@NotNull @Size(min=1,max=20) List<@jakarta.validation.Valid Item> items) {}
     public record Pay(@NotBlank @Size(max=30) String method,boolean simulateFailure) {}
     @POST @Transactional public Response create(@jakarta.validation.Valid CreateOrder in){
         Map<String,Object> quote=post(catalog+"/internal/catalog/quote",Map.of("items",in.items()));
