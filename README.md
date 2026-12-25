@@ -1,12 +1,14 @@
 # Hệ thống thương mại điện tử bán lẻ Microservices
 
-Hệ thống gồm một API Gateway và sáu microservice Quarkus Java 21 với database PostgreSQL tách biệt.
+Nhà sách trực tuyến gồm một API Gateway và sáu microservice Quarkus Java 21 với database PostgreSQL tách biệt.
 Mỗi service sở hữu dữ liệu của mình, giao tiếp đồng bộ qua REST và bất đồng bộ qua RabbitMQ.
+Giao diện web co giãn theo màn hình, quản trị đăng nhập qua Keycloak, mọi request được theo dõi bằng Jaeger, Prometheus và Grafana.
 
 ## Kiến trúc
 
 | Service | Cổng | Database | Trách nhiệm |
 |---|---:|---|---|
+| `web` | 3000 | không có | Giao diện cửa hàng (nginx); chuyển `/api` tới gateway và `/auth` tới Keycloak. |
 | `api-gateway` | 8080 | không có | Điểm vào duy nhất: định tuyến, giới hạn tần suất, circuit breaker, `X-Request-Id`. |
 | `catalog-service` | 8081 | `catalog_db` / 5433 | Danh mục, sản phẩm, giá và tồn kho. |
 | `order-service` | 8082 | `order_db` / 5434 | Guest checkout và điều phối vòng đời đơn hàng. |
@@ -14,13 +16,18 @@ Mỗi service sở hữu dữ liệu của mình, giao tiếp đồng bộ qua R
 | `payment-service` | 8084 | `payment_db` / 5436 | Thanh toán mô phỏng, idempotent theo đơn hàng. |
 | `shipping-service` | 8085 | `shipping_db` / 5437 | Shipment và trạng thái giao hàng. |
 | `notification-service` | 8086 | `notification_db` / 5438 | Lưu thông báo mô phỏng theo sự kiện đơn hàng. |
+| `keycloak` | 8180 | dữ liệu dev trong container | Đăng nhập quản trị, cấp JWT có role `admin`. |
+| `jaeger` | 16686 | bộ nhớ | Xem trace của một request qua nhiều service. |
+| `prometheus`, `grafana` | 9090, 3001 | không có | Metrics và dashboard; chỉ chạy với profile `observability`. |
 
 `catalog-service` cũng là Product Service của hệ thống.
 Nó sở hữu sản phẩm, giá và tồn kho nên không có một `product-service` trùng lặp.
 
 ```mermaid
 flowchart LR
-    Client --> Gateway
+    Client --> Web
+    Web -->|/auth| Keycloak
+    Web -->|/api| Gateway
     Gateway --> Catalog
     Gateway --> Order
     Gateway --> RAG
@@ -31,6 +38,20 @@ flowchart LR
     RabbitMQ -.-> Notification
     RAG -->|C5| Catalog
 ```
+
+## Công nghệ
+
+| Nhóm | Công nghệ |
+|---|---|
+| Service | Quarkus 3, Java 21, REST, Hibernate ORM Panache, Flyway, Bean Validation |
+| Dữ liệu | PostgreSQL 16 cho từng service, pgvector cho tri thức AI |
+| Giao tiếp | REST đồng bộ; RabbitMQ với outbox, hàng đợi lỗi (DLQ) và consumer chống trùng |
+| Độ tin cậy | Circuit breaker ở gateway và ở các lời gọi từ Order; retry khi lỗi kết nối; timeout; payment, shipment và giữ kho idempotent theo đơn |
+| Bảo mật | Keycloak (OIDC, JWT, PKCE) cho quản trị; `X-Internal-Key` giữa các service; `X-Checkout-Key` cho từng đơn; rate limit ở gateway |
+| AI | RAG với LangChain4j, Gemini và pgvector |
+| Quan sát | OpenTelemetry và Jaeger (trace, kể cả câu SQL); Micrometer, Prometheus và Grafana; log có `traceId`; health check |
+| Triển khai | Docker Compose; Kubernetes (kustomize, minikube); GitHub Actions với test và e2e |
+| Giao diện | HTML, CSS và JavaScript thuần, nginx; responsive cho máy tính, máy tính bảng và điện thoại |
 
 ## Vòng đời đơn hàng
 
@@ -53,7 +74,7 @@ Mọi response đều trả lại `X-Request-Id`.
 
 | Service | API |
 |---|---|
-| Catalog | Public: `GET /api/products`, `GET /api/products/{id}`, `GET /api/categories`, `GET /api/categories/{id}`; Admin (`X-Admin-Key`): `POST/PUT/DELETE /api/admin/products`, `PATCH /api/admin/products/{id}/stock`, `POST/PUT/DELETE /api/admin/categories`; Internal (`X-Internal-Key`): C1 `POST /internal/catalog/quote`, C2/C3/C4 `/internal/stock/reservations`, C5 `GET /internal/ai/products`. |
+| Catalog | Public: `GET /api/products`, `GET /api/products/{id}`, `GET /api/categories`, `GET /api/categories/{id}`; Admin (JWT có role `admin` hoặc `X-Admin-Key`): `POST/PUT/DELETE /api/admin/products`, `PATCH /api/admin/products/{id}/stock`, `POST/PUT/DELETE /api/admin/categories`; Internal (`X-Internal-Key`): C1 `POST /internal/catalog/quote`, C2/C3/C4 `/internal/stock/reservations`, C5 `GET /internal/ai/products`. |
 | Order | `POST /api/orders`; `GET /api/orders/{id}`; `POST /api/orders/{id}/pay`; `POST /api/orders/{id}/cancel`. |
 | Payment | `POST /internal/payments`; `GET /internal/payments/{orderId}`; `POST /internal/payments/{orderId}/refund`. |
 | Shipping | `POST /internal/shipments`; `GET /internal/shipments/{orderId}`; `POST /internal/shipments/{orderId}/cancel`. |
@@ -75,7 +96,7 @@ Chúng không gọi cổng thanh toán, hãng vận chuyển hoặc SMTP thật.
 
 ```powershell
 Copy-Item .env.example .env
-# Điền password database, RABBITMQ_PASSWORD, INTERNAL_API_KEY, ADMIN_API_KEY và GEMINI_API_KEY.
+# Điền password database, RABBITMQ_PASSWORD, INTERNAL_API_KEY, ADMIN_API_KEY, KEYCLOAK_ADMIN_PASSWORD và GEMINI_API_KEY.
 ```
 
 ### 3. Biên dịch (package) đủ cả 7 module
@@ -102,20 +123,39 @@ Nếu BuildKit trên Windows gặp lỗi chứng chỉ TLS (`x509`) khi tải �
 docker pull eclipse-temurin:21-jre
 ```
 
-Sau đó build và khởi chạy gateway, 6 service, 6 PostgreSQL database và RabbitMQ:
+Sau đó build và khởi chạy web, gateway, 6 service, 6 PostgreSQL database, RabbitMQ, Keycloak và Jaeger:
 
 ```powershell
 docker compose -f compose.yaml up --build -d
 docker compose -f compose.yaml ps
 ```
 
-### 5. Kiểm tra Health Check và Swagger UI
+Thêm Prometheus và Grafana khi cần xem metrics:
+
+```powershell
+docker compose -f compose.yaml --profile observability up -d
+```
+
+Heap của mỗi JVM được giới hạn để cả hệ thống chạy được trên máy 8 GB.
+
+### 5. Mở giao diện và công cụ
+
+- Cửa hàng: `http://localhost:3000`.
+  Trang Quản trị đăng nhập bằng Keycloak với tài khoản demo `admin` / `admin123`; `customer` / `customer123` không có quyền quản trị.
+  Tài khoản demo nằm trong `keycloak/bookstore-realm.json`.
+- Trang Hệ thống trong cửa hàng hiện tình trạng các service và liên kết tới các công cụ dưới đây.
+- Jaeger: `http://localhost:16686`.
+- Grafana: `http://localhost:3001`, dashboard "Bookstore microservices" (khi bật profile `observability`).
+- Keycloak admin console: `http://localhost:3000/auth/admin/` (tài khoản `admin`, mật khẩu `KEYCLOAK_ADMIN_PASSWORD`).
+- Đăng nhập quản trị chỉ chạy trên `localhost`, vì Keycloak đặt cookie `Secure` mà trình duyệt chỉ chấp nhận qua HTTP trên `localhost`.
+
+### 6. Kiểm tra Health Check và Swagger UI
 
 - Health check của gateway và 6 service: `http://localhost:8080/q/health` đến `http://localhost:8086/q/health` (đều trả về `UP`).
 - RabbitMQ Management: `http://localhost:15672` (tài khoản `retail`, mật khẩu `RABBITMQ_PASSWORD`).
 - Swagger UI: `http://localhost:8081/q/swagger-ui/` (`catalog-service`) và `http://localhost:8083/q/swagger-ui/` (`ai-rag-service`).
 
-### 6. Chạy Unit Test và E2E
+### 7. Chạy Unit Test và E2E
 
 ```powershell
 # Unit test ai-rag-service (23 test)
@@ -140,8 +180,25 @@ bash scripts/e2e/commerce-flow.sh
 bash scripts/e2e/catalog-ai-contract.sh
 ```
 
-### 7. Dừng hệ thống
+### 8. Dừng hệ thống
 
 ```powershell
-docker compose -f compose.yaml down
+docker compose -f compose.yaml --profile observability down
 ```
+
+## Chạy trên Kubernetes (minikube)
+
+Thư mục `k8s/` chứa manifest kustomize cho phần lõi: database, RabbitMQ, Keycloak, Jaeger, gateway (2 bản), 6 service và web.
+Secret lấy từ `.env` ở thư mục gốc, realm lấy từ `keycloak/`.
+Cụm nên có ít nhất 4 GB RAM.
+
+```bash
+minikube start --memory=4096 --cpus=2
+eval $(minikube docker-env)          # PowerShell: & minikube -p minikube docker-env --shell powershell | Invoke-Expression
+docker compose -f compose.yaml build # image bookstore/*:latest được build thẳng vào minikube
+kubectl kustomize --load-restrictor LoadRestrictionsNone k8s | kubectl apply -f -
+kubectl -n bookstore get pods
+minikube service -n bookstore web    # mở cửa hàng qua NodePort 30300
+```
+
+Đăng nhập quản trị qua Keycloak cần mở cửa hàng bằng `localhost`, ví dụ `kubectl -n bookstore port-forward svc/web 3000:80`.
