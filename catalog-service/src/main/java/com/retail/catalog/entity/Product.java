@@ -33,6 +33,10 @@ public class Product {
     @Column(name = "description", nullable = false, columnDefinition = "text")
     private String description = "";
 
+    /** Cover image URL, absolute or relative to the storefront. */
+    @Column(name = "image_url", length = 500)
+    private String imageUrl;
+
     /** Integer VND, never float/double. */
     @Column(name = "price_vnd", nullable = false)
     private Long priceVnd;
@@ -76,6 +80,8 @@ public class Product {
     public void setName(String name) { this.name = name; }
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
+    public String getImageUrl() { return imageUrl; }
+    public void setImageUrl(String imageUrl) { this.imageUrl = imageUrl; }
     public Long getPriceVnd() { return priceVnd; }
     public void setPriceVnd(Long priceVnd) { this.priceVnd = priceVnd; }
     public Integer getAvailableStock() { return availableStock; }

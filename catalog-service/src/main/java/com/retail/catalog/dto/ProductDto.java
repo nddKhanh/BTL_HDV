@@ -19,6 +19,7 @@ public final class ProductDto {
             String sku,
             String name,
             String description,
+            String imageUrl,
             UUID categoryId,
             Long priceVnd,
             Integer availableStock,
@@ -27,7 +28,7 @@ public final class ProductDto {
             Instant updatedAt) {
 
         public static ProductResponse from(Product p) {
-            return new ProductResponse(p.getId(), p.getSku(), p.getName(), p.getDescription(),
+            return new ProductResponse(p.getId(), p.getSku(), p.getName(), p.getDescription(), p.getImageUrl(),
                     p.getCategory().getId(), p.getPriceVnd(), p.getAvailableStock(), p.getActive(),
                     p.getCreatedAt(), p.getUpdatedAt());
         }
@@ -47,6 +48,9 @@ public final class ProductDto {
 
             @Size(max = 10000, message = "must be at most 10000 characters")
             String description,
+
+            @Size(max = 500, message = "must be at most 500 characters")
+            String imageUrl,
 
             @NotNull(message = "must not be null")
             @PositiveOrZero(message = "must be >= 0")
@@ -68,6 +72,9 @@ public final class ProductDto {
 
             @Size(max = 10000, message = "must be at most 10000 characters")
             String description,
+
+            @Size(max = 500, message = "must be at most 500 characters")
+            String imageUrl,
 
             @NotNull(message = "must not be null")
             @PositiveOrZero(message = "must be >= 0")

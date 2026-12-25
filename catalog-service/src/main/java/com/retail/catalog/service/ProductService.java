@@ -73,6 +73,7 @@ public class ProductService {
         product.setSku(sku);
         product.setName(request.name().trim());
         product.setDescription(ServiceSupport.trimToEmpty(request.description()));
+        product.setImageUrl(blankToNull(request.imageUrl()));
         product.setPriceVnd(request.priceVnd());
         product.setAvailableStock(request.availableStock());
         product.setActive(Boolean.TRUE);
@@ -86,13 +87,14 @@ public class ProductService {
         return ProductResponse.from(product);
     }
 
-    /** Updates name, description, categoryId, priceVnd, active. Stock is never touched here. */
+    /** Updates name, description, imageUrl, categoryId, priceVnd, active. Stock is never touched here. */
     @Transactional
     public ProductResponse update(String rawId, ProductUpdateRequest request) {
         Product product = lockForWrite(rawId);
         product.setCategory(categoryService.requireById(request.categoryId()));
         product.setName(request.name().trim());
         product.setDescription(ServiceSupport.trimToEmpty(request.description()));
+        product.setImageUrl(blankToNull(request.imageUrl()));
         product.setPriceVnd(request.priceVnd());
         product.setActive(request.active());
         products.flush();
@@ -133,5 +135,9 @@ public class ProductService {
 
     private static ApiException skuExists() {
         return ApiException.conflict("SKU_EXISTS", "Product SKU already exists");
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 }
