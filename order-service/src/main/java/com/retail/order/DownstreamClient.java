@@ -40,7 +40,7 @@ public class DownstreamClient {
 
     @Timeout(value = 6, unit = ChronoUnit.SECONDS)
     @Retry(maxRetries = 2, delay = 200, jitter = 100, retryOn = DependencyUnavailableException.class)
-    @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 10, delayUnit = ChronoUnit.SECONDS,
+    @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 5, delayUnit = ChronoUnit.SECONDS,
             failOn = {DependencyUnavailableException.class, TimeoutException.class})
     public Map<String, Object> catalog(String url, Object body) {
         return send(url, body);
@@ -48,7 +48,7 @@ public class DownstreamClient {
 
     @Timeout(value = 6, unit = ChronoUnit.SECONDS)
     @Retry(maxRetries = 2, delay = 200, jitter = 100, retryOn = DependencyUnavailableException.class)
-    @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 10, delayUnit = ChronoUnit.SECONDS,
+    @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 5, delayUnit = ChronoUnit.SECONDS,
             failOn = {DependencyUnavailableException.class, TimeoutException.class})
     public Map<String, Object> payment(String url, Object body) {
         return send(url, body);
@@ -56,7 +56,7 @@ public class DownstreamClient {
 
     @Timeout(value = 6, unit = ChronoUnit.SECONDS)
     @Retry(maxRetries = 2, delay = 200, jitter = 100, retryOn = DependencyUnavailableException.class)
-    @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 10, delayUnit = ChronoUnit.SECONDS,
+    @CircuitBreaker(requestVolumeThreshold = 4, failureRatio = 0.5, delay = 5, delayUnit = ChronoUnit.SECONDS,
             failOn = {DependencyUnavailableException.class, TimeoutException.class})
     public Map<String, Object> shipping(String url, Object body) {
         return send(url, body);
