@@ -196,6 +196,17 @@ services:
       ai-db: {condition: service_healthy}
       catalog-service: {condition: service_started}
 
+  web:
+    build:
+      context: ./web
+      additional_contexts:
+        faq: ./ai-rag-service/demo
+    ports: ["3000:80"]
+    environment:
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+    depends_on:
+      api-gateway: {condition: service_started}
+
 volumes:
   catalog-data:
   order-data:

@@ -1,0 +1,43 @@
+# Storefront: serves the static UI; public API calls go through api-gateway.
+server {
+    listen 80;
+    resolver 127.0.0.11 valid=10s ipv6=off;
+
+    set $gateway http://api-gateway:8080;
+    set $payment http://payment-service:8080;
+    set $shipping http://shipping-service:8080;
+    set $notification http://notification-service:8080;
+
+    root /usr/share/nginx/html;
+    location / { try_files $uri /index.html; }
+
+    location /api/ {
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 120s;
+        proxy_pass $gateway;
+    }
+    location ~ ^/health/(?<svc>catalog|order|ai-rag|payment|shipping|notification)$ {
+        rewrite ^ /q/health break;
+        proxy_pass http://$svc-service:8080;
+    }
+
+    # Read-only view of internal state for the demo; the internal key never reaches the browser.
+    location /ops/payments/ {
+        limit_except GET { deny all; }
+        rewrite ^/ops/payments/(.*)$ /internal/payments/$1 break;
+        proxy_set_header X-Internal-Key ${INTERNAL_API_KEY};
+        proxy_pass $payment;
+    }
+    location /ops/shipments/ {
+        limit_except GET { deny all; }
+        rewrite ^/ops/shipments/(.*)$ /internal/shipments/$1 break;
+        proxy_set_header X-Internal-Key ${INTERNAL_API_KEY};
+        proxy_pass $shipping;
+    }
+    location /ops/notifications/ {
+        limit_except GET { deny all; }
+        rewrite ^/ops/notifications/(.*)$ /internal/notifications/$1 break;
+        proxy_set_header X-Internal-Key ${INTERNAL_API_KEY};
+        proxy_pass $notification;
+    }
+}
