@@ -2,6 +2,8 @@ package com.retail.order;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.context.Context;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ServiceUnavailableException;
@@ -31,6 +33,7 @@ public class DownstreamClient {
     private static final Logger LOG = Logger.getLogger(DownstreamClient.class);
 
     @Inject ObjectMapper json;
+    @Inject OpenTelemetry otel;
     @ConfigProperty(name = "app.internal-key") String key;
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
@@ -62,13 +65,13 @@ public class DownstreamClient {
     private Map<String, Object> send(String url, Object body) {
         HttpResponse<String> res;
         try {
-            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+            HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url))
                     .timeout(Duration.ofSeconds(5))
                     .header("Content-Type", "application/json")
                     .header("X-Internal-Key", key)
-                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)))
-                    .build();
-            res = http.send(request, HttpResponse.BodyHandlers.ofString());
+                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
+            otel.getPropagators().getTextMapPropagator().inject(Context.current(), request, (r, k, v) -> r.header(k, v));
+            res = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new DependencyUnavailableException("Dependency request interrupted");

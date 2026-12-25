@@ -1,5 +1,6 @@
 package com.retail.gateway;
 
+import io.opentelemetry.api.OpenTelemetry;
 import io.smallrye.common.annotation.Blocking;
 import io.vertx.core.http.HttpServerRequest;
 import jakarta.inject.Inject;
@@ -37,6 +38,7 @@ public class GatewayResource {
     @Inject RouteTable routes;
     @Inject RateLimiter limiter;
     @Inject UpstreamClient upstream;
+    @Inject OpenTelemetry otel;
     @Context UriInfo uri;
     @Context HttpHeaders headers;
     @Context HttpServerRequest server;
@@ -75,6 +77,7 @@ public class GatewayResource {
             String value = headers.getHeaderString(name);
             if (value != null) request.header(name, value);
         }
+        otel.getPropagators().getTextMapPropagator().inject(io.opentelemetry.context.Context.current(), request, (r, k, v) -> r.header(k, v));
 
         long start = System.nanoTime();
         try {
