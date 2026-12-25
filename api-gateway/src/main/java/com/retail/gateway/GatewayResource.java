@@ -33,7 +33,7 @@ public class GatewayResource {
     private static final Logger LOG = Logger.getLogger(GatewayResource.class);
     private static final String REQUEST_ID = "X-Request-Id";
     private static final List<String> FORWARDED =
-            List.of("Content-Type", "Accept", "X-Admin-Key", "X-Checkout-Key");
+            List.of("Content-Type", "Accept", "Authorization", "X-Admin-Key", "X-Checkout-Key");
 
     @Inject RouteTable routes;
     @Inject RateLimiter limiter;
