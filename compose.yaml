@@ -1,3 +1,8 @@
+# Shared JVM settings: capped heap so the full stack fits on an 8 GB machine, traces go to Jaeger.
+x-java-env: &java-env
+  JAVA_TOOL_OPTIONS: "-Xms32m -Xmx192m -XX:MaxMetaspaceSize=160m -XX:+UseSerialGC -XX:TieredStopAtLevel=1"
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+
 services:
   catalog-db:
     image: postgres:16
@@ -95,6 +100,7 @@ services:
     build: ./api-gateway
     ports: ["8080:8080"]
     environment:
+      <<: *java-env
       PORT: "8080"
       CATALOG_BASE_URL: http://catalog-service:8080
       ORDER_BASE_URL: http://order-service:8080
@@ -109,6 +115,7 @@ services:
     build: ./catalog-service
     ports: ["127.0.0.1:8081:8080"]
     environment:
+      <<: *java-env
       PORT: "8080"
       CATALOG_DB_USER: catalog
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD}
@@ -122,6 +129,7 @@ services:
     build: ./order-service
     ports: ["127.0.0.1:8082:8080"]
     environment:
+      <<: *java-env
       PORT: "8080"
       ORDER_DB_USER: orders
       ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD}
@@ -143,6 +151,7 @@ services:
     build: ./payment-service
     ports: ["127.0.0.1:8084:8080"]
     environment:
+      <<: *java-env
       PORT: "8080"
       PAYMENT_DB_USER: payments
       PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD}
@@ -155,6 +164,7 @@ services:
     build: ./shipping-service
     ports: ["127.0.0.1:8085:8080"]
     environment:
+      <<: *java-env
       PORT: "8080"
       SHIPPING_DB_USER: shipping
       SHIPPING_DB_PASSWORD: ${SHIPPING_DB_PASSWORD}
@@ -167,6 +177,7 @@ services:
     build: ./notification-service
     ports: ["127.0.0.1:8086:8080"]
     environment:
+      <<: *java-env
       PORT: "8080"
       NOTIFICATION_DB_USER: notifications
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD}
@@ -182,6 +193,7 @@ services:
     build: ./ai-rag-service
     ports: ["127.0.0.1:8083:8080"]
     environment:
+      <<: *java-env
       PORT: "8080"
       AI_DB_USER: knowledge
       AI_DB_PASSWORD: ${AI_DB_PASSWORD}
@@ -206,6 +218,33 @@ services:
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
     depends_on:
       api-gateway: {condition: service_started}
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      MEMORY_MAX_TRACES: "5000"
+    ports: ["127.0.0.1:16686:16686"]
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    profiles: ["observability"]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=2d"]
+    volumes: ["./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    profiles: ["observability"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3001:3000"]
+    depends_on: [prometheus]
 
 volumes:
   catalog-data:
